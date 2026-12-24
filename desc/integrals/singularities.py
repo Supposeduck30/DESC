@@ -1048,6 +1048,9 @@ def compute_B_plasma(
 
     Where we have defined the virtual casing sheet current K_vc = 𝐧' × 𝐁(𝐫')
 
+    If the surface has a sheet current 𝐊, its field just outside the surface is
+    included, by adding 𝐊 to K_vc in the integral and μ₀ (𝐊 × 𝐧)/2 to the result.
+
     Parameters
     ----------
     eq : Equilibrium
@@ -1097,13 +1100,19 @@ def compute_B_plasma(
             "\nReason: " + str(e),
         )
         interpolator = DFTInterpolator(eval_grid, source_grid, st, sz, q)
-    if hasattr(eq.surface, "Phi_mn"):
+    sheet_current = hasattr(eq.surface, "Phi_mn")
+    if sheet_current:
         source_data["K_vc"] += eq.surface.compute("K", grid=source_grid)["K"]
     Bplasma = virtual_casing_biot_savart(
         eval_data, source_data, interpolator, chunk_size
     )
     # need extra factor of B/2 bc we're evaluating on plasma surface
     Bplasma = Bplasma + eval_data["B"] / 2
+    if sheet_current:
+        # likewise, the field just outside a sheet current is μ₀ (𝐊 × 𝐧)/2 more
+        # than the integral
+        K = eq.surface.compute("K", grid=eval_grid)["K"]
+        Bplasma = Bplasma + mu_0 / 2 * jnp.cross(K, eval_data["n_rho"])
     if normal_only:
         Bplasma = jnp.sum(Bplasma * eval_data["n_rho"], axis=1)
     return Bplasma

@@ -742,6 +742,31 @@ class TestObjectiveFunction:
             BoundaryError(eq, field, eq_fixed=True, field_fixed=True)
 
     @pytest.mark.unit
+    @pytest.mark.parametrize("eq_fixed", [True, False])
+    def test_boundary_error_sheet_current_jump(self, eq_fixed):
+        """Test BoundaryError with a sheet current that carries the whole field."""
+        surface = FourierCurrentPotentialField(
+            R_lmn=[3.0, 1.0],
+            modes_R=[[0, 0], [1, 0]],
+            Z_lmn=[-1.0],
+            modes_Z=[[-1, 0]],
+        )
+        eq = Equilibrium(L=4, M=4, N=0, Psi=np.pi, surface=surface)
+        eq.solve(verbose=0)
+        # a vacuum toroidal field made only by the sheet, so the field outside is 0
+        G = eq.compute("G", grid=LinearGrid(rho=1.0, M=eq.M_grid))["G"][0]
+        eq.G = -2 * np.pi * G / mu_0
+        no_field = ToroidalMagneticField(B0=0, R0=3)
+        obj = BoundaryError(eq, no_field, eq_fixed=eq_fixed, field_fixed=not eq_fixed)
+        obj.build(verbose=0)
+        f = obj.compute_scaled_error(*obj.xs())
+        n = len(f) // 3
+        # first n should be B*n errors
+        np.testing.assert_allclose(f[:n], 0, atol=1e-10)
+        # last n should be K errors
+        np.testing.assert_allclose(f[2 * n :], 0, atol=1e-3)
+
+    @pytest.mark.unit
     def test_boundary_error_sheet_current_derivative(self):
         """Test BoundaryError derivative through surface with sheet current."""
         # ProximalProjection differentiates with Rb_lmn, Zb_lmn held fixed, so the

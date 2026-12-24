@@ -741,6 +741,11 @@ class BoundaryError(_Objective):
             )
             # need extra factor of B/2 bc we're evaluating on plasma surface
             Bplasma = Bplasma + eval_data["B"] / 2
+            if self._sheet_current:
+                # and the sheet current adds half of its jump in the field
+                Bplasma = Bplasma + mu_0 / 2 * jnp.cross(
+                    sheet_eval_data["K"], eval_data["n_rho"]
+                )
 
             self._constants["source_data"] = source_data
             self._constants["eval_data"] = eval_data
@@ -866,6 +871,11 @@ class BoundaryError(_Objective):
             )
             # need extra factor of B/2 bc we're evaluating on plasma surface
             Bplasma = Bplasma + eval_data["B"] / 2
+            if self._sheet_current:
+                # and the sheet current adds half of its jump in the field
+                Bplasma = Bplasma + mu_0 / 2 * jnp.cross(
+                    sheet_eval_data["K"], eval_data["n_rho"]
+                )
 
         x = jnp.array([eval_data["R"], eval_data["phi"], eval_data["Z"]]).T
         # can always pass in field params. If they're None, it just uses the

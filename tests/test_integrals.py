@@ -8,6 +8,7 @@ from jax import grad
 from matplotlib import pyplot as plt
 from numpy.polynomial.legendre import leggauss
 from scipy import integrate
+from scipy.constants import mu_0
 from scipy.interpolate import CubicHermiteSpline
 from scipy.special import ellipe, ellipk, ellipkm1
 from tests.test_interp_utils import _c_1d, _c_1d_nyquist_freq, _c_2d, _c_2d_nyquist_freq
@@ -24,6 +25,7 @@ from desc.integrals import (
     Bounce2D,
     DFTInterpolator,
     FFTInterpolator,
+    compute_B_plasma,
     line_integrals,
     singular_integral,
     surface_averages,
@@ -55,6 +57,7 @@ from desc.integrals.singularities import (
     best_ratio,
 )
 from desc.integrals.surface_integral import _get_grid_surface
+from desc.magnetic_fields import FourierCurrentPotentialField
 from desc.transform import Transform
 from desc.utils import dot, errorif, safediv
 
@@ -707,6 +710,31 @@ class TestSingularities:
         for i in range(dt.size):
             truth = _c_2d(theta + dt[i], zeta + dz[i])
             np.testing.assert_allclose(interp(f, i), truth)
+
+    @pytest.mark.unit
+    def test_B_plasma_sheet_current(self):
+        """Test that a poloidal sheet current on a torus has no field outside."""
+        G = 1e6
+        grid = LinearGrid(rho=np.array([1.0]), M=24, N=24, NFP=1, sym=False)
+
+        def B_plasma(G):
+            surface = FourierCurrentPotentialField(
+                G=G,
+                R_lmn=[3.0, 1.0],
+                modes_R=[[0, 0], [1, 0]],
+                Z_lmn=[-1.0],
+                modes_Z=[[-1, 0]],
+            )
+            eq = Equilibrium(M=2, N=0, surface=surface)
+            return compute_B_plasma(eq, grid, grid), eq.compute("R", grid=grid)["R"]
+
+        # subtract the field of the plasma to leave the field of the sheet
+        B, R = B_plasma(G)
+        B0, _ = B_plasma(0.0)
+        B_inside = mu_0 * G / (2 * np.pi * R)
+        np.testing.assert_allclose(
+            np.linalg.norm(B - B0, axis=1) / B_inside, 0, atol=1e-3
+        )
 
 
 class TestBouncePoints:
